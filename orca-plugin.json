@@ -1,0 +1,141 @@
+{
+  "manifestVersion": 2,
+  "id": "magpie-quotas",
+  "name": "Magpie Quotas",
+  "version": "0.1.0",
+  "description": "在 Orca 底部状态栏与侧边栏中实时显示 Magpie 配置的 AI 订阅配额与重置时间（支持本机与 Tailscale/局域网远程访问）。",
+  "author": {
+    "name": "renhaha6",
+    "url": "https://github.com/renhaha6"
+  },
+  "repository": "https://github.com/renhaha6/magpie-orca-quotas",
+  "license": "MIT",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "magpie-quotas",
+        "title": "Magpie Quotas",
+        "icon": "gauge",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ],
+    "commands": [
+      {
+        "id": "magpie.refresh",
+        "title": "Magpie: 刷新配额"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "slot-0",
+        "text": "Magpie ...",
+        "icon": "gauge",
+        "tone": "neutral",
+        "tooltip": "点击刷新 Magpie 配额",
+        "command": "magpie.refresh"
+      },
+      {
+        "id": "slot-1",
+        "text": "",
+        "tone": "neutral",
+        "tooltip": "点击刷新 Magpie 配额",
+        "command": "magpie.refresh"
+      },
+      {
+        "id": "slot-2",
+        "text": "",
+        "tone": "neutral",
+        "tooltip": "点击刷新 Magpie 配额",
+        "command": "magpie.refresh"
+      },
+      {
+        "id": "slot-3",
+        "text": "",
+        "tone": "neutral",
+        "tooltip": "点击刷新 Magpie 配额",
+        "command": "magpie.refresh"
+      },
+      {
+        "id": "slot-4",
+        "text": "",
+        "tone": "neutral",
+        "tooltip": "点击刷新 Magpie 配额",
+        "command": "magpie.refresh"
+      },
+      {
+        "id": "slot-5",
+        "text": "",
+        "tone": "neutral",
+        "tooltip": "点击刷新 Magpie 配额",
+        "command": "magpie.refresh"
+      }
+    ],
+    "settings": [
+      {
+        "key": "magpieUrl",
+        "title": "Magpie 地址",
+        "description": "本机或远程（如 Tailscale / 局域网）Magpie 地址，默认 http://127.0.0.1:3425。",
+        "type": "string",
+        "default": "http://127.0.0.1:3425",
+        "placeholder": "http://127.0.0.1:3425"
+      },
+      {
+        "key": "keptOnly",
+        "title": "默认读取 Magpie 缓存（kept=1）",
+        "description": "定时轮询时附加 ?kept=1，轻量不触发上游限流；点击实时刷新时可拉取最新值。",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "refreshIntervalSec",
+        "title": "轮询间隔（秒）",
+        "description": "后台刷新状态栏与面板的频率。",
+        "type": "integer",
+        "default": 30,
+        "minimum": 10,
+        "maximum": 600
+      },
+      {
+        "key": "showRemaining",
+        "title": "显示剩余百分比",
+        "description": "开启时显示剩余额度（%），关闭时显示已用额度（%）。",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "maxStatusBarProviders",
+        "title": "状态栏最多显示厂商数",
+        "description": "底部状态栏最多展示几个厂商的聚合配额（1~6），其余可在侧边栏查看。",
+        "type": "integer",
+        "default": 5,
+        "minimum": 1,
+        "maximum": 6
+      },
+      {
+        "key": "hideErrorAccounts",
+        "title": "隐藏无套餐/报错账号",
+        "description": "默认隐藏 Magpie 返回 error 且无窗口数据的账号。",
+        "type": "boolean",
+        "default": true
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "settings:own"
+    },
+    {
+      "kind": "secrets:own"
+    }
+  ]
+}
