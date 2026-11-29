@@ -33,7 +33,7 @@ const SNAPSHOT = parseMagpieQuotasResponse(
   1_700_000_000_000
 )
 
-test('renders Magpie quotas and handles refresh & auth state', async () => {
+test('renders compact Magpie quotas, toggles used/remaining, filters, and refreshes', async () => {
   let refreshedLive: boolean | null = null
   const host = mockHost({
     requests: {
@@ -49,11 +49,23 @@ test('renders Magpie quotas and handles refresh & auth state', async () => {
   assert.ok(view.find({ text: '剩余 75%' }))
   assert.ok(view.find({ text: '剩余 40%' }))
   assert.ok(view.find({ text: 'Gemini · 7 days' }))
+  // Connection drawer is hidden by default for a compact header
+  assert.equal(view.find({ text: '保存地址' }), null)
   // ZCode with error is hidden by default
   assert.equal(view.find({ text: 'no plan' }), null)
 
-  await view.press({ text: '实时刷新' })
+  // Toggle remaining -> used
+  await view.press({ text: '剩余%' })
+  assert.ok(view.find({ text: '已用 25%' }))
+  assert.ok(view.find({ text: '已用 60%' }))
+
+  // Trigger live refresh via icon button
+  await view.press({ label: '实时刷新' })
   assert.equal(refreshedLive, true)
+
+  // Open connection drawer via settings icon button
+  await view.press({ label: '连接与鉴权' })
+  assert.ok(view.find({ text: '保存地址' }))
 
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.refusals, [])

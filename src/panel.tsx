@@ -3,7 +3,6 @@ import {
   Badge,
   Button,
   Card,
-  Collapsible,
   EmptyState,
   Heading,
   IconButton,
@@ -13,13 +12,13 @@ import {
   read,
   RelativeTime,
   Row,
-  Select,
   Separator,
   set,
   Spinner,
   Stack,
   Switch,
   Text,
+  update,
   type PanelContext
 } from 'orca'
 import type { MagpiePluginSettings, QuotaAccountItem, QuotaSnapshot, QuotaStatePayload } from './protocol'
@@ -29,6 +28,7 @@ const snapshotAtom = atom<QuotaSnapshot | null>(null)
 const settingsAtom = atom<MagpiePluginSettings>(DEFAULT_SETTINGS)
 const hasApiKeyAtom = atom<boolean>(false)
 const loadingAtom = atom<boolean>(false)
+const configOpenAtom = atom<boolean>(false)
 const authBusyAtom = atom<boolean>(false)
 const authFeedbackAtom = atom<string | null>(null)
 const urlDraftAtom = atom<string>('')
@@ -69,7 +69,10 @@ async function saveUrl(): Promise<void> {
     const res = await plugin.request('config.setUrl', { magpieUrl: nextUrl })
     applyState(res)
     set(urlDraftAtom, res.settings.magpieUrl)
-    set(authFeedbackAtom, res.snapshot.ok ? '地址已更新并连接成功' : `地址已更新：${res.snapshot.error ?? '连接失败'}`)
+    set(
+      authFeedbackAtom,
+      res.snapshot.ok ? '地址已更新并连接成功' : `地址已更新：${res.snapshot.error ?? '连接失败'}`
+    )
   } catch (err) {
     set(authFeedbackAtom, err instanceof Error ? err.message : String(err))
   } finally {
@@ -87,7 +90,10 @@ async function saveApiKey(): Promise<void> {
     const res = await plugin.request('auth.setApiKey', { apiKey: draft })
     applyState(res)
     set(apiKeyDraftAtom, '')
-    set(authFeedbackAtom, res.snapshot.ok ? 'API Key 已加密保存并连接成功' : `API Key 已保存：${res.snapshot.error ?? '连接失败'}`)
+    set(
+      authFeedbackAtom,
+      res.snapshot.ok ? 'API Key 已加密保存并连接成功' : `API Key 已保存：${res.snapshot.error ?? '连接失败'}`
+    )
   } catch (err) {
     set(authFeedbackAtom, err instanceof Error ? err.message : String(err))
   } finally {
@@ -133,18 +139,15 @@ function AccountCard(props: { account: QuotaAccountItem; showRemaining: boolean 
   const { account, showRemaining } = props
   const primaryRemaining = account.minRemainingPercent
   const badgeTone = primaryRemaining === null ? 'neutral' : toneForRemaining(primaryRemaining)
-  const titleParts = [account.providerLabel, account.from ? `· ${account.from}` : '']
-    .filter(Boolean)
-    .join(' ')
+  const subtitle = [account.providerLabel, account.from, account.plan].filter(Boolean).join(' · ')
 
   return (
-    <Card title={account.accountLabel} description={account.plan ? `${titleParts} · ${account.plan}` : titleParts}>
-      <Stack gap="sm">
+    <Card title={account.accountLabel} description={subtitle}>
+      <Stack gap="xs">
         <Row justify="between" align="center">
           <Row gap="xs" align="center" wrap>
             <Badge tone="accent">{account.shortLabel}</Badge>
             {account.from ? <Badge tone="neutral">{account.from}</Badge> : null}
-            {account.plan ? <Badge tone="neutral">{account.plan}</Badge> : null}
           </Row>
           {primaryRemaining !== null ? (
             <Badge tone={badgeTone}>
@@ -200,6 +203,7 @@ export default function Panel() {
   const settings = read(settingsAtom)
   const hasApiKey = read(hasApiKeyAtom)
   const loading = read(loadingAtom)
+  const configOpen = read(configOpenAtom)
   const authBusy = read(authBusyAtom)
   const authFeedback = read(authFeedbackAtom)
   const urlDraft = read(urlDraftAtom) || settings.magpieUrl
@@ -213,15 +217,12 @@ export default function Panel() {
 
   const allAccounts = snapshot?.accounts ?? []
   const errorCount = allAccounts.filter((a) => Boolean(a.error) && a.windows.length === 0).length
-  const providerOptions = [
-    { value: 'all', label: `全部厂商 (${allAccounts.length})` },
-    ...Array.from(
-      new Map(allAccounts.map((a) => [a.providerKey, a.providerLabel])).entries()
-    ).map(([value, label]) => ({ value, label }))
-  ]
+  const visibleGroups = snapshot?.groups ?? []
+  const activeFilter =
+    filter === 'all' || allAccounts.some((a) => a.providerKey === filter) ? filter : 'all'
 
   const filteredAccounts = allAccounts.filter((acc) => {
-    if (filter !== 'all' && acc.providerKey !== filter) return false
+    if (activeFilter !== 'all' && acc.providerKey !== activeFilter) return false
     if (!showErrors && settings.hideErrorAccounts && acc.error && acc.windows.length === 0) {
       return false
     }
@@ -229,146 +230,158 @@ export default function Panel() {
   })
 
   return (
-    <Stack gap="md">
+    <Stack gap="sm">
+      {/* Compact single-row header toolbar */}
       <Row justify="between" align="center">
-        <Stack gap="none">
-          <Heading level={2}>Magpie Quotas</Heading>
+        <Row gap="xs" align="center">
+          <Heading level={3}>Magpie</Heading>
           {snapshot ? (
             <Text muted size="xs">
-              更新于 <RelativeTime at={snapshot.fetchedAtMs} />
+              <RelativeTime at={snapshot.fetchedAtMs} />
             </Text>
-          ) : (
-            <Text muted size="xs">
-              正在读取 Magpie…
-            </Text>
-          )}
-        </Stack>
-        <Row gap="xs" align="center">
+          ) : null}
           {loading ? <Spinner label="刷新中" labelHidden /> : null}
+        </Row>
+        <Row gap="none" align="center">
+          <Button
+            size="xs"
+            variant="ghost"
+            tooltip="切换显示剩余 % / 已用 %"
+            onPress={() => set(showRemainingOverrideAtom, !showRemaining)}
+          >
+            {showRemaining ? '剩余%' : '已用%'}
+          </Button>
           <IconButton
             icon="refresh"
             label="刷新缓存配额"
-            tooltip="从 Magpie 缓存快速刷新"
+            tooltip="从缓存快速刷新"
             variant="ghost"
-            size="sm"
+            size="xs"
             disabled={loading}
             onPress={() => void requestRefresh(false)}
           />
-          <Button
+          <IconButton
+            icon="zap"
+            label="实时刷新"
+            tooltip="强制实时刷新（绕过缓存）"
+            variant="ghost"
             size="xs"
-            variant="outline"
             disabled={loading}
             onPress={() => void requestRefresh(true)}
-          >
-            实时刷新
-          </Button>
+          />
+          <IconButton
+            icon="settings"
+            label="连接与鉴权"
+            tooltip={hasApiKey ? `连接设置 (${settings.magpieUrl} · 已设 Key)` : `连接设置 (${settings.magpieUrl})`}
+            variant={configOpen ? 'outline' : 'ghost'}
+            size="xs"
+            onPress={() => update(configOpenAtom, (v) => !v)}
+          />
         </Row>
       </Row>
 
-      {snapshot && !snapshot.ok ? (
-        <Card title="连接 Magpie 失败" description={snapshot.sourceUrl}>
-          <Text tone="warning" size="xs">
-            {snapshot.error ?? '请确认 Magpie 正在运行'}
-          </Text>
+      {/* Connection & auth drawer — hidden until settings icon is clicked */}
+      {configOpen ? (
+        <Card title="连接与鉴权" description={hasApiKey ? '已加密保存 API Key' : '未设置 API Key'}>
+          <Stack gap="xs">
+            <Input
+              label="Magpie 地址"
+              value={urlDraft}
+              placeholder="http://127.0.0.1:3425"
+              disabled={authBusy}
+              onChange={(val) => set(urlDraftAtom, val)}
+              onSubmit={() => void saveUrl()}
+            />
+            <Input
+              label="API Key (Bearer)"
+              type="password"
+              value={apiKeyDraft}
+              placeholder="留空则保持不变；远程连接填 Gateway Key"
+              disabled={authBusy}
+              onChange={(val) => set(apiKeyDraftAtom, val)}
+              onSubmit={() => void saveApiKey()}
+            />
+            <Row gap="xs" wrap>
+              <Button size="xs" variant="outline" disabled={authBusy} onPress={() => void saveUrl()}>
+                保存地址
+              </Button>
+              <Button
+                size="xs"
+                disabled={authBusy || !apiKeyDraft.trim()}
+                onPress={() => void saveApiKey()}
+              >
+                保存 Key
+              </Button>
+              {hasApiKey ? (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  tone="danger"
+                  disabled={authBusy}
+                  onPress={() => void clearApiKey()}
+                >
+                  清除 Key
+                </Button>
+              ) : null}
+            </Row>
+            {errorCount > 0 ? (
+              <Switch
+                label={`显示异常账号 (${errorCount})`}
+                checked={showErrors}
+                onChange={(checked) => set(showErrorsAtom, checked)}
+              />
+            ) : null}
+            {authFeedback ? (
+              <Text muted size="xs">
+                {authFeedback}
+              </Text>
+            ) : null}
+          </Stack>
         </Card>
       ) : null}
 
-      {snapshot && snapshot.groups.length > 0 ? (
+      {snapshot && !snapshot.ok ? (
+        <Card title="连接失败" description={snapshot.sourceUrl}>
+          <Stack gap="xs">
+            <Text tone="warning" size="xs">
+              {snapshot.error ?? '请确认 Magpie 正在运行'}
+            </Text>
+            {!configOpen ? (
+              <Button size="xs" variant="outline" onPress={() => set(configOpenAtom, true)}>
+                打开连接与鉴权设置
+              </Button>
+            ) : null}
+          </Stack>
+        </Card>
+      ) : null}
+
+      {/* Compact combined summary + filter chips */}
+      {visibleGroups.length > 1 ? (
         <Row gap="xs" wrap>
-          {snapshot.groups.map((g) => {
+          <Button
+            size="xs"
+            variant={activeFilter === 'all' ? 'solid' : 'ghost'}
+            onPress={() => set(providerFilterAtom, 'all')}
+          >
+            全部 ({allAccounts.filter((a) => showErrors || !settings.hideErrorAccounts || !a.error || a.windows.length > 0).length})
+          </Button>
+          {visibleGroups.map((g) => {
             const pct = Math.round(showRemaining ? g.avgRemainingPercent : g.avgUsedPercent)
+            const selected = activeFilter === g.providerKey
             return (
-              <Badge tone={g.tone}>
+              <Button
+                size="xs"
+                variant={selected ? 'solid' : 'outline'}
+                tone={selected ? 'accent' : g.tone}
+                onPress={() => set(providerFilterAtom, selected ? 'all' : g.providerKey)}
+              >
                 {g.shortLabel}
                 {g.accountCount > 1 ? `×${g.accountCount}` : ''} {pct}%
-              </Badge>
+              </Button>
             )
           })}
         </Row>
       ) : null}
-
-      <Collapsible
-        title="连接与鉴权"
-        description={hasApiKey ? `${settings.magpieUrl} · 已配置 API Key` : `${settings.magpieUrl} · 无鉴权`}
-      >
-        <Stack gap="sm">
-          <Input
-            label="Magpie 地址"
-            value={urlDraft}
-            placeholder="http://127.0.0.1:3425"
-            disabled={authBusy}
-            onChange={(val) => set(urlDraftAtom, val)}
-            onSubmit={() => void saveUrl()}
-          />
-          <Row gap="xs">
-            <Button size="xs" variant="outline" disabled={authBusy} onPress={() => void saveUrl()}>
-              保存地址
-            </Button>
-          </Row>
-          <Separator />
-          <Row justify="between" align="center">
-            <Text size="xs" weight="medium">
-              远程 API Key（Bearer）
-            </Text>
-            <Badge tone={hasApiKey ? 'success' : 'neutral'}>
-              {hasApiKey ? '已加密保存' : '未设置'}
-            </Badge>
-          </Row>
-          <Input
-            label="API Key"
-            labelHidden
-            type="password"
-            value={apiKeyDraft}
-            placeholder="远程 / Tailscale 连接时填入 Magpie lanKey"
-            disabled={authBusy}
-            onChange={(val) => set(apiKeyDraftAtom, val)}
-            onSubmit={() => void saveApiKey()}
-          />
-          <Row gap="xs">
-            <Button
-              size="xs"
-              disabled={authBusy || !apiKeyDraft.trim()}
-              onPress={() => void saveApiKey()}
-            >
-              保存 Key
-            </Button>
-            {hasApiKey ? (
-              <Button size="xs" variant="ghost" tone="danger" disabled={authBusy} onPress={() => void clearApiKey()}>
-                清除 Key
-              </Button>
-            ) : null}
-          </Row>
-          {authFeedback ? (
-            <Text muted size="xs">
-              {authFeedback}
-            </Text>
-          ) : null}
-        </Stack>
-      </Collapsible>
-
-      <Stack gap="xs">
-        <Select
-          label="按厂商筛选"
-          labelHidden
-          value={providerOptions.some((o) => o.value === filter) ? filter : 'all'}
-          options={providerOptions}
-          onChange={(val) => set(providerFilterAtom, val)}
-        />
-        <Row justify="between" align="center" wrap>
-          <Switch
-            label={showRemaining ? '显示剩余 %' : '显示已用 %'}
-            checked={showRemaining}
-            onChange={(checked) => set(showRemainingOverrideAtom, checked)}
-          />
-          {errorCount > 0 ? (
-            <Switch
-              label={`显示异常 (${errorCount})`}
-              checked={showErrors}
-              onChange={(checked) => set(showErrorsAtom, checked)}
-            />
-          ) : null}
-        </Row>
-      </Stack>
 
       <Separator />
 
@@ -377,11 +390,11 @@ export default function Panel() {
       ) : filteredAccounts.length === 0 ? (
         <EmptyState
           title="没有匹配的配额项"
-          description="请确认 Magpie 已运行，或展开上方「连接与鉴权」检查地址与 Key。"
+          description="点击右上角齿轮检查地址与 API Key，或刷新重试。"
           icon="gauge"
         />
       ) : (
-        <Stack gap="sm">
+        <Stack gap="xs">
           {filteredAccounts.map((acc) => (
             <AccountCard account={acc} showRemaining={showRemaining} />
           ))}

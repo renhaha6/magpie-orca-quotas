@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "magpie-quotas",
   "name": "Magpie Quotas",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "在 Orca 底部状态栏与侧边栏中实时显示 Magpie 配置的 AI 订阅配额与重置时间（支持本机与 Tailscale/局域网远程访问）。",
   "author": {
     "name": "renhaha6",
